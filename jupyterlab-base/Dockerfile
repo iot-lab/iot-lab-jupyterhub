@@ -85,6 +85,7 @@ RUN python3 -m pip install --no-cache \
     cbor==1.0.0 \
     cbor2==6.1.1 \
     cryptography==48.0.0 \
+    emlearn==0.21.1 \
     git+https://github.com/iot-lab/cli-tools.git@master \
     git+https://github.com/iot-lab/ws-cli-tools.git@master \
     ipympl==0.10.0 \
