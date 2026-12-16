@@ -33,7 +33,12 @@ then
     # Run slow network operations in the background so JupyterLab can start
     # immediately without waiting for them.
     (
-        iotlab-auth --user="${IOTLAB_LOGIN}" --password="${IOTLAB_PASSWORD}" --add-ssh-key
+        # The password, checked by the hub at login, is stored as before:
+        # iotlab-auth -u would create a new personal token at each start
+        # (iotlabcli >= 3.5.0), and ~/.iotlabrc is not kept between starts,
+        # so the previous token would never be revoked.
+        python3 -c 'import os; from iotlabcli.auth import write_password_file; write_password_file(os.environ["IOTLAB_LOGIN"], os.environ["IOTLAB_PASSWORD"])'
+        iotlab-auth --add-ssh-key
         echo "Configure IoT-LAB access on $(echo ${IOTLAB_SITES} | sed -e s'/,/, /g') sites"
         for site in $(echo ${IOTLAB_SITES} | tr , ' ')
         do
