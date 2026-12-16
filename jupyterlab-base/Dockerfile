@@ -6,7 +6,7 @@ LABEL maintainer="alexandre.abadie@inria.fr"
 USER root
 
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         bsdmainutils \
         build-essential \
         ca-certificates \
@@ -28,6 +28,7 @@ RUN apt-get update && \
         texlive-latex-recommended \
         texlive-plain-generic \
         texlive-xetex \
+        tshark \
         unzip \
         vim \
         wget \
@@ -86,8 +87,10 @@ RUN python3 -m pip install --no-cache \
     cbor2==6.1.1 \
     cryptography==48.0.0 \
     emlearn==0.21.1 \
-    git+https://github.com/iot-lab/cli-tools.git@master \
-    git+https://github.com/iot-lab/ws-cli-tools.git@master \
+    iotlabaggregator==2.3.1 \
+    iotlabcli==3.5.0 \
+    iotlabsshcli==1.2.3 \
+    iotlabwscli==0.4.0 \
     ipympl==0.10.0 \
     ipywidgets==8.1.8 \
     jupyterlab==4.5.7 \
