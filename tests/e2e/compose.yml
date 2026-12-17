@@ -1,0 +1,33 @@
+# End to end test of the hub: run by tests/e2e/run.py, see the README
+services:
+  jupyterhub-iotlab:
+    build:
+      context: ../../jupyterhub
+    image: local/iot-lab-jupyterhub:e2e
+    container_name: jupyterhub-iotlab-e2e
+    hostname: jupyterhub-iotlab
+    user: 0:0
+    ports:
+      - 127.0.0.1:${E2E_PORT:-18000}:8000
+    networks:
+      default:
+        aliases:
+          - jupyterhub-iotlab
+    environment:
+      - DOCKER_NETWORK_NAME=${COMPOSE_PROJECT_NAME}_default
+      - JUPYTERHUB_TRAINING_DIR
+      - JUPYTERHUB_CRYPT_KEY
+      - JUPYTERLAB_DOCKER_IMAGE
+      - JUPYTERLAB_MINIMAL_IMAGE
+      - JUPYTERLAB_ZEPHYR_IMAGE
+      - JUPYTERHUB_CUSTOM_IMAGE_PREFIXES
+      - JUPYTERHUB_CUSTOM_IMAGE_MAX_GB
+      - E2E_API_TOKEN
+      # No IoT-LAB API and no frontend: the key registration and the copies
+      # of .iotlabrc fail, logged, and the spawn goes on
+      - IOTLAB_API_URL=http://127.0.0.1:9/api/
+      - IOTLAB_SITES=
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:rw
+      - ./e2e_config.py:/srv/jupyterhub/e2e_config.py:ro
+    command: jupyterhub -f /srv/jupyterhub/e2e_config.py --log-level=DEBUG
