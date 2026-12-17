@@ -2,6 +2,7 @@ import os
 import sys
 
 from docker.types import LogConfig
+from iotlabauthenticator.account import setup_account
 
 # Retrieve useful environment variables
 DOCKER_NETWORK_NAME = os.getenv("DOCKER_NETWORK_NAME", "jupyterhub")
@@ -93,13 +94,32 @@ def userdata_hook(spawner, auth_state):
 c.Spawner.auth_state_hook = userdata_hook
 
 
+def work_volume(spawner):
+    """Name of the docker volume mounted on WORK_DIR for this user"""
+    for volume, bind in spawner.volume_binds.items():
+        if bind["bind"] == WORK_DIR:
+            return volume
+    raise RuntimeError("No volume mounted on {}".format(WORK_DIR))
+
+
 # Customize the user container just before it starts
-def spawner_hook(spawner):
+async def spawner_hook(spawner):
     """Add some custom logic just before launching the user container"""
+
+    # SSH key and .iotlabrc in the work volume, key added to the IoT-LAB
+    # account, .iotlabrc copied to the frontends: the password stays in the hub
+    await setup_account(
+        spawner.docker,
+        spawner.image,
+        work_volume(spawner),
+        WORK_DIR,
+        spawner.userdata["username"],
+        spawner.userdata["password"],
+        IOTLAB_SITES.split(","),
+    )
 
     spawner.environment = {
         "IOTLAB_LOGIN": spawner.userdata["username"],
-        "IOTLAB_PASSWORD": spawner.userdata["password"],
         "IOTLAB_SITES": IOTLAB_SITES,
     }
     if IOTLAB_USE_CUSTOM_API_URL is True:
