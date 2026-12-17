@@ -33,7 +33,8 @@ services:
     restart: always
 
   # The images of the users (not started by compose: pulled or built only).
-  # Build order: jupyterlab-minimal, then jupyterlab-base, then jupyterlab.
+  # Build order: jupyterlab-minimal, then jupyterlab-base and
+  # jupyterlab-zephyr, then jupyterlab.
   jupyterlab-minimal:
     build:
       context: jupyterlab-minimal
@@ -55,3 +56,9 @@ services:
     container_name: jupyterlab-none
     command: echo
 
+  jupyterlab-zephyr:
+    build:
+      context: jupyterlab-zephyr
+    image: fitiotlab/iot-lab-jupyterlab-zephyr
+    container_name: jupyterlab-zephyr-none
+    command: echo
