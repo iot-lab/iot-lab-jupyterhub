@@ -1,7 +1,10 @@
+import asyncio
 import os
 import sys
 
+from dockerspawner import DockerSpawner
 from docker.types import LogConfig
+from iotlabauthenticator import images
 from iotlabauthenticator.account import setup_account
 
 # Retrieve useful environment variables
@@ -9,9 +12,21 @@ DOCKER_NETWORK_NAME = os.getenv("DOCKER_NETWORK_NAME", "jupyterhub")
 JUPYTERHUB_TRAINING_DIR = os.getenv("JUPYTERHUB_TRAINING_DIR", "/tmp/iot-lab-training")
 JUPYTERHUB_HUB_IP = os.getenv("JUPYTERHUB_HUB_IP", "0.0.0.0")
 JUPYTERLAB_USERNAME = os.getenv("JUPUTERLAB_USERNAME", "jovyan")
-JUPYTERLAB_DOCKER_IMAGE = os.getenv(
-    "JUPYTERLAB_DOCKER_IMAGE", "aabadie/iot-lab-training-notebooks"
+JUPYTERLAB_DOCKER_IMAGE = os.getenv("JUPYTERLAB_DOCKER_IMAGE", "fitiotlab/iot-lab-jupyterlab")
+JUPYTERLAB_MINIMAL_IMAGE = os.getenv(
+    "JUPYTERLAB_MINIMAL_IMAGE", "fitiotlab/iot-lab-jupyterlab-minimal"
 )
+# Empty: no Zephyr image in the list
+JUPYTERLAB_ZEPHYR_IMAGE = os.getenv("JUPYTERLAB_ZEPHYR_IMAGE", "fitiotlab/iot-lab-jupyterlab-zephyr")
+# Registries and namespaces of the images of the users, comma separated;
+# empty: only the images of the list
+JUPYTERHUB_CUSTOM_IMAGE_PREFIXES = [
+    p.strip()
+    for p in os.getenv("JUPYTERHUB_CUSTOM_IMAGE_PREFIXES", "docker.io/fitiotlab/,ghcr.io/iot-lab/").split(",")
+    if p.strip()
+]
+# Largest image of a user, compressed, in GB
+JUPYTERHUB_CUSTOM_IMAGE_MAX_GB = float(os.getenv("JUPYTERHUB_CUSTOM_IMAGE_MAX_GB") or 8)
 IOTLAB_USE_CUSTOM_API_URL = bool(os.getenv("IOTLAB_API_URL", 0))
 IOTLAB_API_URL = os.getenv("IOTLAB_API_URL", "https://www.iot-lab.info/api/")
 IOTLAB_SITES = os.getenv("IOTLAB_SITES", "grenoble,saclay")
@@ -34,17 +49,79 @@ c.Authenticator.admin_users = {"abadie"}
 
 c.Authenticator.enable_auth_state = True
 
-# Use Docker spawner
-c.JupyterHub.spawner_class = "dockerspawner.DockerSpawner"
-
 # Docker spawner configuration
 
 # Set some limit
 c.DockerSpawner.cpu_limit = 1
 c.DockerSpawner.mem_limit = "2G"
 
-# Docker image spawned
+# Images of the spawn form, the first one is the default
+LAB_IMAGES = [
+    images.LabImage(
+        key="training",
+        title="IoT-LAB training",
+        image=JUPYTERLAB_DOCKER_IMAGE,
+        description="The training notebooks with RIOT, Contiki-NG, Ariel OS (Rust), "
+        "the ARM toolchains, the scientific and AI Python packages.",
+        training=True,
+    ),
+    images.LabImage(
+        key="minimal",
+        title="IoT-LAB basic",
+        image=JUPYTERLAB_MINIMAL_IMAGE,
+        description="The IoT-LAB command line tools only: experiments, firmwares built "
+        "elsewhere, Linux nodes over SSH, measures.",
+    ),
+]
+if JUPYTERLAB_ZEPHYR_IMAGE:
+    LAB_IMAGES.append(
+        images.LabImage(
+            key="zephyr",
+            title="Zephyr",
+            image=JUPYTERLAB_ZEPHYR_IMAGE,
+            description="Zephyr RTOS with west and its ARM toolchain, for the IoT-LAB "
+            "boards it supports (nRF52, DWM1001, ST, SAM R, RP2040...).",
+        )
+    )
+CUSTOM_MAX_BYTES = int(JUPYTERHUB_CUSTOM_IMAGE_MAX_GB * 1e9)
+
+# Default image, and the one of the API without user options
 c.DockerSpawner.image = JUPYTERLAB_DOCKER_IMAGE
+# Images of the list are pulled by the deployment (docker compose pull)
+c.DockerSpawner.pull_policy = "ifnotpresent"
+
+
+def options_form(spawner):
+    """Spawn form, preselecting the previous choice of the user"""
+    if len(LAB_IMAGES) == 1 and not JUPYTERHUB_CUSTOM_IMAGE_PREFIXES:
+        return ""
+    previous = spawner.user_options or {}
+    return images.options_form(
+        LAB_IMAGES,
+        JUPYTERHUB_CUSTOM_IMAGE_PREFIXES,
+        previous.get("lab_image"),
+        previous.get("custom_image", ""),
+    )
+
+
+class IoTLABSpawner(DockerSpawner):
+    """DockerSpawner with the images of the spawn form"""
+
+    async def options_from_form(self, formdata):
+        """user_options of the form, or of /hub/spawn?image=...: an error
+        shows the form again with its message"""
+        options = images.options_from_form(formdata)
+        selection = await asyncio.to_thread(
+            images.select, options, LAB_IMAGES, JUPYTERHUB_CUSTOM_IMAGE_PREFIXES, CUSTOM_MAX_BYTES
+        )
+        if selection.custom:
+            return {"lab_image": images.CUSTOM, "custom_image": selection.image}
+        return {"lab_image": next(i.key for i in LAB_IMAGES if i.image == selection.image)}
+
+
+# Docker spawner with the image of the form
+c.JupyterHub.spawner_class = IoTLABSpawner
+c.DockerSpawner.options_form = options_form
 
 # tell the user containers to connect to our docker network
 c.DockerSpawner.network_name = DOCKER_NETWORK_NAME
@@ -81,10 +158,11 @@ c.JupyterHub.load_roles = [
 
 WORK_DIR = "/home/{}/work".format(JUPYTERLAB_USERNAME)
 
-c.DockerSpawner.volumes = {
-    JUPYTERHUB_TRAINING_DIR: "/opt/training",
-    "jupyterhub-user-{username}": WORK_DIR,
-}
+WORK_VOLUME = "jupyterhub-user-{username}"
+# Notebooks copied in the work volume at the first start, by the entrypoint
+TRAINING_MOUNT = "/opt/notebooks/training"
+
+c.DockerSpawner.volumes = {WORK_VOLUME: WORK_DIR}
 
 
 def userdata_hook(spawner, auth_state):
@@ -104,18 +182,43 @@ def work_volume(spawner):
 
 # Customize the user container just before it starts
 async def spawner_hook(spawner):
-    """Add some custom logic just before launching the user container"""
+    """Image of the user options, account setup, settings of the container"""
+
+    # The form gave lab_image (and custom_image); the API and the links may
+    # give image: DockerSpawner would check that one against allowed_images
+    options = dict(spawner.user_options or {})
+    raw_image = options.pop("image", None)
+    if raw_image and "lab_image" not in options:
+        options["lab_image"] = raw_image
+    selection = await asyncio.to_thread(
+        images.select, options, LAB_IMAGES, JUPYTERHUB_CUSTOM_IMAGE_PREFIXES, CUSTOM_MAX_BYTES
+    )
+    spawner.user_options = options
+    spawner.image = selection.image
+    if selection.custom:
+        # Pulled at each start, here: DockerSpawner does not pull digests
+        spawner.log.info("Pulling %s for %s", selection.image, spawner.user.name)
+        await spawner.docker("pull", selection.image)
+        spawner.pull_policy = "never"
+    else:
+        spawner.pull_policy = "ifnotpresent"
+
+    volumes = {WORK_VOLUME: WORK_DIR}
+    if selection.training:
+        volumes[JUPYTERHUB_TRAINING_DIR] = {"bind": TRAINING_MOUNT, "mode": "ro"}
+    spawner.volumes = volumes
 
     # SSH key and .iotlabrc in the work volume, key added to the IoT-LAB
-    # account, .iotlabrc copied to the frontends: the password stays in the hub
+    # account, .iotlabrc copied to the frontends: the password stays in the
+    # hub. The helper container uses the minimal image, always present.
     await setup_account(
         spawner.docker,
-        spawner.image,
+        JUPYTERLAB_MINIMAL_IMAGE,
         work_volume(spawner),
         WORK_DIR,
         spawner.userdata["username"],
         spawner.userdata["password"],
-        IOTLAB_SITES.split(","),
+        [site for site in IOTLAB_SITES.split(",") if site],
     )
 
     spawner.environment = {
@@ -125,20 +228,19 @@ async def spawner_hook(spawner):
     if IOTLAB_USE_CUSTOM_API_URL is True:
         spawner.environment.update({"IOTLAB_API_URL": IOTLAB_API_URL})
 
-    # Directly jump in the training directory
-    spawner.notebook_dir = "{}/training".format(WORK_DIR)
+    # The training image opens the training notebooks
+    spawner.notebook_dir = "{}/training".format(WORK_DIR) if selection.training else WORK_DIR
 
-    log_config = LogConfig(
-        type=LogConfig.types.SYSLOG,
-        config={"tag": "jupyterhub-user-{}".format(spawner.userdata["username"])},
-    )
-    spawner.extra_host_config.update({"log_config": log_config})
+    host_config = {
+        "log_config": LogConfig(
+            type=LogConfig.types.SYSLOG,
+            config={"tag": "jupyterhub-user-{}".format(spawner.userdata["username"])},
+        )
+    }
+    if selection.debug:
+        # GDB and RIOT native; not for the images of the users
+        host_config.update({"cap_add": ["SYS_PTRACE"], "security_opt": ["seccomp=unconfined"]})
+    spawner.extra_host_config = host_config
 
 
 c.DockerSpawner.pre_spawn_hook = spawner_hook
-
-# Fix for GDB and RIOT native
-c.DockerSpawner.extra_host_config = {
-    "cap_add": "SYS_PTRACE",
-    "security_opt": ["seccomp=unconfined"],
-}

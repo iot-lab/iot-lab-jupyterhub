@@ -12,7 +12,11 @@ services:
       - JUPYTERHUB_TRAINING_DIR
       - JUPYTERHUB_CRYPT_KEY
       - JUPYTERLAB_DOCKER_IMAGE
+      - JUPYTERLAB_MINIMAL_IMAGE
+      - JUPYTERLAB_ZEPHYR_IMAGE
       - JUPYTERLAB_USERNAME
+      - JUPYTERHUB_CUSTOM_IMAGE_PREFIXES
+      - JUPYTERHUB_CUSTOM_IMAGE_MAX_GB
       - IOTLAB_API_URL
       - IOTLAB_SITES
     volumes:
@@ -28,6 +32,15 @@ services:
         tag: jupyterhub-iotlab
     restart: always
 
+  # The images of the users (not started by compose: pulled or built only).
+  # Build order: jupyterlab-minimal, then jupyterlab-base, then jupyterlab.
+  jupyterlab-minimal:
+    build:
+      context: jupyterlab-minimal
+    image: fitiotlab/iot-lab-jupyterlab-minimal
+    container_name: jupyterlab-minimal-none
+    command: echo
+
   jupyterlab-base:
     build:
       context: jupyterlab-base
@@ -41,3 +54,4 @@ services:
     image: fitiotlab/iot-lab-jupyterlab
     container_name: jupyterlab-none
     command: echo
+

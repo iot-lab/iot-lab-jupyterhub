@@ -212,8 +212,8 @@ async def setup_account(
     try:
         if await asyncio.to_thread(register_ssh_key, api, public):
             LOGGER.info("SSH key of %s added to the IoT-LAB account", login)
-    except Exception:  # noqa: BLE001 the spawn goes on without the key
-        LOGGER.exception("Cannot add the SSH key of %s to the IoT-LAB account", login)
+    except Exception as err:  # noqa: BLE001 the spawn goes on without the key
+        LOGGER.warning("Cannot add the SSH key of %s to the IoT-LAB account: %s", login, err)
     task = asyncio.create_task(copy_iotlabrc_to_frontends(login, password, private, sites))
     _BACKGROUND.add(task)
     task.add_done_callback(_BACKGROUND.discard)
