@@ -115,5 +115,8 @@ RUN mkdir -p /opt/conda/share/jupyter/lab/settings && \
     echo '{"@jupyterlab/docmanager-extension:plugin": {"defaultViewers": {"markdown": "Jupytext Notebook"}}}' \
     > /opt/conda/share/jupyter/lab/settings/overrides.json
 
+# No "get notified about official Jupyter news" popup at the first start
+RUN jupyter labextension disable "@jupyterlab/apputils-extension:announcements"
+
 # Don't show conda env in prompt by default
 RUN conda config --set changeps1 False
