@@ -53,8 +53,8 @@ RUN printf 'Host *.iot-lab.info\n    StrictHostKeyChecking accept-new\n' \
 
 # Links to the work volume, notebooks of the image; the hub writes the SSH key
 # and .iotlabrc in the volume
-COPY entrypoint.sh /srv/entrypoint.sh
-RUN chmod +x /srv/entrypoint.sh
+COPY entrypoint.sh notebooks.sh /srv/
+RUN chmod +x /srv/entrypoint.sh /srv/notebooks.sh
 ENTRYPOINT ["tini", "--", "/srv/entrypoint.sh"]
 CMD ["start-singleuser.sh"]
 

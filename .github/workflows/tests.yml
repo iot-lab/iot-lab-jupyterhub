@@ -32,6 +32,8 @@ jobs:
             -v "$PWD/jupyterhub/iotlabauthenticator:/src:ro" --entrypoint sh \
             local/iot-lab-jupyterhub:ci -c \
             'cp -r /src /tmp/src && cd /tmp/src && pip install -q pytest . && cd tests && python3 -m pytest -q -p no:cacheprovider'
+      - name: Notebooks in the work volume, notice of a new version
+        run: tests/notebooks/run.sh local/iot-lab-jupyterlab-minimal:ci
 
   e2e:
     # Every image, the hub, the spawn form and the checks in the user

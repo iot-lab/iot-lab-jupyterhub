@@ -162,7 +162,7 @@ WORK_DIR = "/home/{}/work".format(JUPYTERLAB_USERNAME)
 
 WORK_VOLUME = "jupyterhub-user-{username}"
 # Notebooks copied in the work volume at the first start, by the entrypoint
-TRAINING_MOUNT = "/opt/notebooks/training"
+TRAINING_MOUNT = "/opt/training"
 
 c.DockerSpawner.volumes = {WORK_VOLUME: WORK_DIR}
 

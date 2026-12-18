@@ -41,14 +41,22 @@ key in the work volume of the user, adds the key to the IoT-LAB account and
 copies `.iotlabrc` to the frontends (`IOTLAB_SITES`). The password is not
 passed to the user container: the entrypoint of the images only links
 `~/.ssh`, `~/.iotlabrc` and `~/.cargo` to the volume, and copies the
-notebooks of `/opt/notebooks/<name>` (the training notebooks, mounted by the
-hub for the training image) to the volume when they are not there yet.
+notebooks of `/opt/notebooks/<name>` (`jupyterlab-minimal/notebooks.sh`) to
+the volume when they are not there yet. The training notebooks are mounted by
+the hub on `/opt/training` for the training image (the path `update.md`
+fetches from), linked from `/opt/notebooks/training`.
 
 All the images share the work volume of the user, each one opens its own
 directory: `training` for the training image, `zephyr` for the Zephyr image,
 the volume itself for the basic image and the images of the users. A
 directory of notebooks is copied at the first start of its image, whichever
 image created the volume; the copy of the user is never updated.
+
+New versions of the notebooks are tags: when a directory of notebooks is a
+git clone (the training notebooks), its last tag is its version. A copy of
+the user with an older tag, or none, gets a `NEW-VERSION.md` file at the start
+of the server, pointing to `update.md`; the file goes away at the next start
+once the copy has the tag. Commits without a new tag change nothing.
 
 #### Images of the users
 
@@ -124,7 +132,12 @@ JUPYTERLAB_ZEPHYR_IMAGE=fitiotlab/iot-lab-jupyterlab-zephyr \
 python3 tests/e2e/run.py
 ```
 
-GitHub Actions (`.github/workflows/tests.yml`) runs the unit tests on every
-push and pull request. The end to end test runs on demand (`Run workflow`,
+Copy of the notebooks and notice of a new version, in the minimal image:
+```
+tests/notebooks/run.sh fitiotlab/iot-lab-jupyterlab-minimal
+```
+
+GitHub Actions (`.github/workflows/tests.yml`) runs the unit tests and the
+notebooks test on every push and pull request. The end to end test runs on demand (`Run workflow`,
 with the branch of iot-lab-training to mount): it builds every image, about
 12 GB.

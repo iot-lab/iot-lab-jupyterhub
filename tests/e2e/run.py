@@ -201,6 +201,11 @@ def run_scenarios() -> None:
         check("training: notebooks copied", "riot" in out.split(), out)
         check("training: opens the training notebooks", "/home/jovyan/work/training" in
               inspect(ctr, "{{json .Config.Cmd}}") + inspect(ctr, "{{json .Config.Env}}"))
+        check("training: notebooks mounted on /opt/training (path of update.md)",
+              '"Destination":"/opt/training"' in inspect(ctr, "{{json .Mounts}}"))
+        code, out = sh(ctr, "cd ~/work/training && git -c safe.directory=/opt/training fetch --tags /opt/training HEAD "
+                            "2>&1 && echo fetch-ok")
+        check("training: update.md fetches the deployed notebooks", out.endswith("fetch-ok"), out)
         check("training: ptrace for GDB", "SYS_PTRACE" in inspect(ctr, "{{json .HostConfig.CapAdd}}"))
         code, out = sh(ctr, "arm-none-eabi-gcc --version | head -1 && rustc --version && laze --version")
         check("training: toolchains", code == 0, out)
@@ -227,7 +232,7 @@ def run_scenarios() -> None:
         check("minimal: IoT-LAB tools", out.endswith("tools-ok"), out)
         code, out = sh(ctr, "ls ~/work/.cargo/bin; which arm-none-eabi-gcc rustc || echo no-toolchain")
         check("minimal: cargo packages kept in the volume, no toolchain", "hello" in out and "no-toolchain" in out, out)
-        check("minimal: no training mount", "/opt/notebooks/training" not in inspect(ctr, "{{json .Mounts}}"))
+        check("minimal: no training mount", "/opt/training" not in inspect(ctr, "{{json .Mounts}}"))
         stop(alice.login)
 
     def link_spawn() -> None:

@@ -16,20 +16,10 @@ then
     ln -sf ${WORK}/.iotlabrc /home/${NB_USER}/.iotlabrc
     ln -sfn ${WORK}/.cargo /home/${NB_USER}/.cargo
 
-    # Notebooks of the image (/opt/notebooks/<name>, the training notebooks
-    # mounted by the hub included): copied in the volume at the first start,
-    # the user's copy is never overwritten. They must exist before JupyterLab
-    # starts, the training directory being its root directory.
-    for dir in /opt/notebooks/*/
-    do
-        [ -d "${dir}" ] || continue
-        name=$(basename "${dir}")
-        if [ ! -d "${WORK}/${name}" ]
-        then
-            echo "Copying the ${name} notebooks"
-            cp -R "${dir}" "${WORK}/${name}"
-        fi
-    done
+    # Notebooks of the image copied in the volume, notice of a new version.
+    # They must exist before JupyterLab starts, the directory of the image
+    # being its root directory.
+    /srv/notebooks.sh
 fi
 
 echo "All done, starting jupyterlab..."
