@@ -37,10 +37,12 @@ class LabImage:
     title: str
     image: str
     description: str
-    # Mount the training notebooks and open them at start
+    # Mount the training notebooks (copied in the work volume at the start)
     training: bool = False
     # GDB and RIOT native: ptrace and no seccomp
     debug: bool = True
+    # Directory of the work volume opened at start, the volume itself when empty
+    notebook_dir: str = ""
 
 
 @dataclass(frozen=True)
@@ -51,6 +53,7 @@ class Selection:
     training: bool
     debug: bool
     custom: bool
+    notebook_dir: str = ""
 
 
 # Docker image reference: [registry[:port]/]path[:tag][@digest]
@@ -269,7 +272,13 @@ def select(
     key = user_options.get("lab_image") or user_options.get("image") or images[0].key
     img = by_key.get(key) or by_image.get(key)
     if img is not None:
-        return Selection(img.image, training=img.training, debug=img.debug, custom=False)
+        return Selection(
+            img.image,
+            training=img.training,
+            debug=img.debug,
+            custom=False,
+            notebook_dir=img.notebook_dir,
+        )
     if not prefixes:
         raise ValueError("Only the images of the list can be started")
     value = user_options.get("custom_image", "") if key == CUSTOM else key

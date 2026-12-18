@@ -2,6 +2,19 @@
 # Zephyr SDK, for the IoT-LAB boards supported by Zephyr. The workspace has
 # only the modules of these boards (manifest.project-filter).
 ARG MINIMAL_IMAGE=fitiotlab/iot-lab-jupyterlab-minimal
+
+# iot-lab-zephyr: Zephyr module with the IoT-LAB M3 and A8-M3 boards. Cloned
+# from IOTLAB_ZEPHYR_REPO by default; a local checkout replaces this stage with
+# 'docker build --build-context iot-lab-zephyr=<path>'.
+FROM ${MINIMAL_IMAGE} AS iot-lab-zephyr-clone
+ARG IOTLAB_ZEPHYR_REPO=https://github.com/iot-lab/iot-lab-zephyr
+ARG IOTLAB_ZEPHYR_REF=main
+RUN git clone --depth 1 --branch ${IOTLAB_ZEPHYR_REF} ${IOTLAB_ZEPHYR_REPO} /tmp/iot-lab-zephyr && \
+    rm -rf /tmp/iot-lab-zephyr/.git
+
+FROM scratch AS iot-lab-zephyr
+COPY --from=iot-lab-zephyr-clone /tmp/iot-lab-zephyr /
+
 FROM ${MINIMAL_IMAGE}
 
 LABEL maintainer="alexandre.abadie@inria.fr"
@@ -42,9 +55,9 @@ RUN cd /opt && \
 # directory through ZEPHYR_BASE, the builds go to the work volume
 ARG ZEPHYR_VERSION=v4.5.1
 ARG ZEPHYR_MODULES="cmsis cmsis_6 hal_atmel hal_nordic hal_rpi_pico hal_st hal_stm32 littlefs loramac-node mbedtls openthread picolibc segger tf-psa-crypto zcbor"
-# STM32 series of the IoT-LAB boards (st-lrwan1, st-iotnode, nucleo-wl55jc):
-# the other series of hal_stm32 (1.2 GB) are removed
-ARG ZEPHYR_STM32_SERIES="l0 l4 wl"
+# STM32 series of the IoT-LAB boards (m3 and a8-m3, st-lrwan1, st-iotnode,
+# nucleo-wl55jc): the other series of hal_stm32 (1.2 GB) are removed
+ARG ZEPHYR_STM32_SERIES="f1 l0 l4 wl"
 ENV ZEPHYR_WORKSPACE=/opt/zephyrproject
 ENV ZEPHYR_BASE=${ZEPHYR_WORKSPACE}/zephyr
 RUN python3 -m pip install --no-cache west && \
@@ -67,6 +80,12 @@ RUN python3 -m pip install --no-cache west && \
 # west writes zephyr.base in the workspace config at the first command when
 # it is not there: set it now, the workspace is read only for the users
 RUN cd ${ZEPHYR_WORKSPACE} && west config zephyr.base zephyr
+
+# Boards of the IoT-LAB M3 and A8-M3, read only: 'west build -b iotlab_m3'
+# finds them through ZEPHYR_EXTRA_MODULES
+ENV IOTLAB_ZEPHYR=/opt/iot-lab-zephyr
+ENV ZEPHYR_EXTRA_MODULES=${IOTLAB_ZEPHYR}
+COPY --from=iot-lab-zephyr / ${IOTLAB_ZEPHYR}
 
 # Notebooks copied in the work volume at the first start
 COPY notebooks /opt/notebooks

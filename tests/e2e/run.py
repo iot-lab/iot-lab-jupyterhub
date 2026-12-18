@@ -244,7 +244,21 @@ def run_scenarios() -> None:
         ctr = container_of(bob.login)
         account_checks("zephyr", ctr, bob.login)
         code, out = sh(ctr, "ls ~/work/zephyr")
-        check("zephyr: notebook copied", "getting-started.md" in out, out)
+        check("zephyr: notebooks copied", "getting-started.md" in out and "iotlab-m3.md" in out, out)
+        check("zephyr: opens the zephyr notebooks", "/home/jovyan/work/zephyr" in
+              inspect(ctr, "{{json .Config.Cmd}}") + inspect(ctr, "{{json .Config.Env}}"))
+        code, out = sh(ctr, "ls ~/work")
+        check("zephyr: first start, no training notebooks", "training" not in out.split(), out)
+        for board, app, extra in (
+            ("iotlab_m3", "$IOTLAB_ZEPHYR/samples/hello", ""),
+            ("iotlab_a8_m3", "$IOTLAB_ZEPHYR/samples/hello", ""),
+            ("iotlab_m3", "$ZEPHYR_BASE/samples/net/sockets/echo_server",
+             ' -- "-DEXTRA_CONF_FILE=overlay-802154.conf;$IOTLAB_ZEPHYR/conf/net-small.conf"'),
+        ):
+            name = f"{board}-{app.rsplit('/', 1)[1]}"
+            code, out = sh(ctr, f"cd /tmp && west build -p always -b {board} -d b-{name} {app}{extra} "
+                                f">/tmp/{name}.log 2>&1; echo rc=$?; tail -2 /tmp/{name}.log")
+            check(f"zephyr: {app.rsplit('/', 1)[1]} for {board} (iot-lab-zephyr module)", "rc=0" in out, out)
         code, out = sh(ctr, "cd ~/work/zephyr && west build -p auto -b nrf52840dk/nrf52840 -d build "
                             "$ZEPHYR_BASE/samples/hello_world 2>&1 | tail -4 && ls build/zephyr/zephyr.elf")
         check("zephyr: west build hello_world for nrf52840dk", code == 0 and "zephyr.elf" in out, out)
@@ -253,6 +267,15 @@ def run_scenarios() -> None:
             code, out = sh(ctr, f"cd /tmp && west build -p always -b {board} -d b-{board} "
                                 f"$ZEPHYR_BASE/samples/hello_world >/tmp/{board}.log 2>&1; echo rc=$?; tail -2 /tmp/{board}.log")
             check(f"zephyr: hello_world for {board}", "rc=0" in out, out)
+        stop(bob.login)
+        # The training notebooks are copied at the first training start, even
+        # when the volume was created by another image
+        bob.spawn(lab_image="training")
+        if not check("zephyr then training: server ready", bool(wait_ready(bob.login))):
+            return
+        code, out = sh(container_of(bob.login), "ls ~/work; ls ~/work/training | head -50")
+        check("zephyr then training: training notebooks copied, zephyr kept",
+              "riot" in out.split() and "zephyr" in out.split(), out)
         stop(bob.login)
 
     def custom_refused() -> None:

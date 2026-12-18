@@ -28,7 +28,7 @@ After the login, the spawn form lists the JupyterLab images:
 |-------|-----------|---------|
 | IoT-LAB training (default) | `jupyterlab` (on `jupyterlab-base`) | the training notebooks, ARM GCC, Rust, the scientific and AI Python packages |
 | IoT-LAB basic | `jupyterlab-minimal` | the IoT-LAB command line tools only; base of the other images |
-| Zephyr | `jupyterlab-zephyr` | Zephyr, west and the ARM toolchain of the Zephyr SDK, for the IoT-LAB boards Zephyr supports |
+| Zephyr | `jupyterlab-zephyr` | Zephyr, west and the ARM toolchain of the Zephyr SDK, for the IoT-LAB boards Zephyr supports, and the M3 and A8-M3 boards of the iot-lab-zephyr module |
 | My own image | | a public image under `JUPYTERHUB_CUSTOM_IMAGE_PREFIXES` |
 
 The form preselects the previous choice. A link or the REST API can choose
@@ -42,7 +42,13 @@ copies `.iotlabrc` to the frontends (`IOTLAB_SITES`). The password is not
 passed to the user container: the entrypoint of the images only links
 `~/.ssh`, `~/.iotlabrc` and `~/.cargo` to the volume, and copies the
 notebooks of `/opt/notebooks/<name>` (the training notebooks, mounted by the
-hub for the training image) to the volume at the first start.
+hub for the training image) to the volume when they are not there yet.
+
+All the images share the work volume of the user, each one opens its own
+directory: `training` for the training image, `zephyr` for the Zephyr image,
+the volume itself for the basic image and the images of the users. A
+directory of notebooks is copied at the first start of its image, whichever
+image created the volume; the copy of the user is never updated.
 
 #### Images of the users
 
@@ -81,6 +87,18 @@ docker compose build jupyterlab-base jupyterlab-zephyr
 docker compose build jupyterlab jupyterhub-iotlab
 ```
 
+The Zephyr image clones the
+[iot-lab-zephyr](https://github.com/iot-lab/iot-lab-zephyr) module
+(`IOTLAB_ZEPHYR_REPO`, `IOTLAB_ZEPHYR_REF` build arguments) in
+`/opt/iot-lab-zephyr`. To build it with a local checkout instead (committed
+files only, through `git archive`):
+```
+mkdir /tmp/iot-lab-zephyr
+git -C /path/to/iot-lab-zephyr archive HEAD | tar -x -C /tmp/iot-lab-zephyr
+docker build --build-context iot-lab-zephyr=/tmp/iot-lab-zephyr \
+    -t fitiotlab/iot-lab-jupyterlab-zephyr jupyterlab-zephyr
+```
+
 ### Tests
 
 Unit tests (account setup, image choice), in the hub image, with the docker
@@ -105,3 +123,4 @@ JUPYTERLAB_MINIMAL_IMAGE=fitiotlab/iot-lab-jupyterlab-minimal \
 JUPYTERLAB_ZEPHYR_IMAGE=fitiotlab/iot-lab-jupyterlab-zephyr \
 python3 tests/e2e/run.py
 ```
+

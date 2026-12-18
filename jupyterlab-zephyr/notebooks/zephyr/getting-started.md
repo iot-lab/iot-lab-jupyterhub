@@ -33,6 +33,11 @@ The workspace has the modules of the IoT-LAB boards supported by Zephyr:
 | arduino-zero | `arduino_zero` | saclay |
 | rpi-pico | `rpi_pico` | saclay |
 | nucleo-wl55jc | `nucleo_wl55jc` | grenoble |
+| m3 | `iotlab_m3` | grenoble, lille, saclay, strasbourg |
+| a8 (M3 of the node) | `iotlab_a8_m3` | grenoble, saclay, strasbourg |
+
+The M3 boards come from the iot-lab-zephyr module: see the
+[IoT-LAB M3 notebook](iotlab-m3.md).
 
 Check the versions:
 

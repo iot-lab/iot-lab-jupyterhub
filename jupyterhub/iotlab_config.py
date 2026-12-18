@@ -64,6 +64,7 @@ LAB_IMAGES = [
         description="The training notebooks with RIOT, Contiki-NG, Ariel OS (Rust), "
         "the ARM toolchains, the scientific and AI Python packages.",
         training=True,
+        notebook_dir="training",
     ),
     images.LabImage(
         key="minimal",
@@ -80,7 +81,8 @@ if JUPYTERLAB_ZEPHYR_IMAGE:
             title="Zephyr",
             image=JUPYTERLAB_ZEPHYR_IMAGE,
             description="Zephyr RTOS with west and its ARM toolchain, for the IoT-LAB "
-            "boards it supports (nRF52, DWM1001, ST, SAM R, RP2040...).",
+            "boards it supports (IoT-LAB M3 and A8-M3, nRF52, DWM1001, ST, SAM R, RP2040...).",
+            notebook_dir="zephyr",
         )
     )
 CUSTOM_MAX_BYTES = int(JUPYTERHUB_CUSTOM_IMAGE_MAX_GB * 1e9)
@@ -228,8 +230,11 @@ async def spawner_hook(spawner):
     if IOTLAB_USE_CUSTOM_API_URL is True:
         spawner.environment.update({"IOTLAB_API_URL": IOTLAB_API_URL})
 
-    # The training image opens the training notebooks
-    spawner.notebook_dir = "{}/training".format(WORK_DIR) if selection.training else WORK_DIR
+    # Each image opens its own directory of the work volume: the notebooks
+    # of the image are copied there by the entrypoint before JupyterLab starts
+    spawner.notebook_dir = (
+        "{}/{}".format(WORK_DIR, selection.notebook_dir) if selection.notebook_dir else WORK_DIR
+    )
 
     host_config = {
         "log_config": LogConfig(

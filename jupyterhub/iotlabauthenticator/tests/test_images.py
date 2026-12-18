@@ -10,7 +10,8 @@ from iotlabauthenticator import images
 DIGEST = "sha256:" + "a" * 64
 
 IMAGES = [
-    images.LabImage("training", "IoT-LAB training", "fitiotlab/iot-lab-jupyterlab", "t", training=True),
+    images.LabImage("training", "IoT-LAB training", "fitiotlab/iot-lab-jupyterlab", "t", training=True,
+                     notebook_dir="training"),
     images.LabImage("minimal", "IoT-LAB basic", "fitiotlab/iot-lab-jupyterlab-minimal", "m"),
 ]
 PREFIXES = ["fitiotlab/", "ghcr.io/iot-lab/"]
@@ -210,7 +211,10 @@ def test_options_form_prefills_custom_image() -> None:
 
 def test_select_curated() -> None:
     sel = images.select({"lab_image": "training"}, IMAGES, PREFIXES, 10**10)
-    assert sel == images.Selection("fitiotlab/iot-lab-jupyterlab", training=True, debug=True, custom=False)
+    assert sel == images.Selection("fitiotlab/iot-lab-jupyterlab", training=True, debug=True, custom=False,
+                                   notebook_dir="training")
+    # an image without notebook_dir opens the work volume itself
+    assert images.select({"lab_image": "minimal"}, IMAGES, PREFIXES, 0).notebook_dir == ""
     # by image name, as in /hub/spawn?image=..., and the default
     assert images.select({"image": "fitiotlab/iot-lab-jupyterlab-minimal"}, IMAGES, PREFIXES, 0).image == (
         "fitiotlab/iot-lab-jupyterlab-minimal")
@@ -221,6 +225,7 @@ def test_select_curated() -> None:
 def test_select_custom(registry: FakeRegistry) -> None:
     sel = images.select({"lab_image": "custom", "custom_image": "fitiotlab/lab:1.0"}, IMAGES, PREFIXES, 10**10)
     assert sel == images.Selection("docker.io/fitiotlab/lab:1.0", training=False, debug=False, custom=True)
+    assert sel.notebook_dir == ""
     # a reference given as image, as in /hub/spawn?image=...
     assert images.select({"image": "fitiotlab/lab:1.0"}, IMAGES, PREFIXES, 10**10).custom
 
