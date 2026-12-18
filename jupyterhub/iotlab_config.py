@@ -27,6 +27,9 @@ JUPYTERHUB_CUSTOM_IMAGE_PREFIXES = [
 ]
 # Largest image of a user, compressed, in GB
 JUPYTERHUB_CUSTOM_IMAGE_MAX_GB = float(os.getenv("JUPYTERHUB_CUSTOM_IMAGE_MAX_GB") or 8)
+# Seconds to wait for a server: the first start copies the notebooks to the
+# volume before JupyterLab starts (several GB for the training notebooks)
+JUPYTERHUB_SPAWN_TIMEOUT = int(os.getenv("JUPYTERHUB_SPAWN_TIMEOUT") or 300)
 IOTLAB_USE_CUSTOM_API_URL = bool(os.getenv("IOTLAB_API_URL", 0))
 IOTLAB_API_URL = os.getenv("IOTLAB_API_URL", "https://www.iot-lab.info/api/")
 IOTLAB_SITES = os.getenv("IOTLAB_SITES", "grenoble,saclay")
@@ -133,6 +136,10 @@ c.DockerSpawner.remove = True
 
 # Use jupyterlab by default
 c.Spawner.default_url = "/lab"
+
+# Container start, then JupyterLab answering after the copy of the notebooks
+c.Spawner.start_timeout = JUPYTERHUB_SPAWN_TIMEOUT
+c.Spawner.http_timeout = JUPYTERHUB_SPAWN_TIMEOUT
 
 c.DockerSpawner.debug = True
 

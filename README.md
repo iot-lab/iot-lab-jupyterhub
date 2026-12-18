@@ -85,6 +85,7 @@ prefixes to registries and namespaces you trust.
 | `JUPYTERLAB_ZEPHYR_IMAGE` | `fitiotlab/iot-lab-jupyterlab-zephyr` | Zephyr image, empty: not in the list |
 | `JUPYTERHUB_CUSTOM_IMAGE_PREFIXES` | `docker.io/fitiotlab/,ghcr.io/iot-lab/` | allowed registries and namespaces, comma separated; empty: no user image |
 | `JUPYTERHUB_CUSTOM_IMAGE_MAX_GB` | `8` | largest user image, compressed |
+| `JUPYTERHUB_SPAWN_TIMEOUT` | `300` | seconds to wait for a server to start; the first start of a user copies the notebooks to the volume |
 | `IOTLAB_IMAGES_TAG` | `latest` | tag of the images in `docker-compose.yml` (pull, up); set the `JUPYTERLAB_*_IMAGE` variables with the same tag |
 
 #### Build

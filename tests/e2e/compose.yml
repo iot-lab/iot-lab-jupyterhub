@@ -22,6 +22,7 @@ services:
       - JUPYTERLAB_ZEPHYR_IMAGE
       - JUPYTERHUB_CUSTOM_IMAGE_PREFIXES
       - JUPYTERHUB_CUSTOM_IMAGE_MAX_GB
+      - JUPYTERHUB_SPAWN_TIMEOUT
       - E2E_API_TOKEN
       # No IoT-LAB API and no frontend: the key registration and the copies
       # of .iotlabrc fail, logged, and the spawn goes on
