@@ -159,10 +159,43 @@ def register_ssh_key(api: Api, public: str) -> bool:
     return True
 
 
+# Seconds for the copy to one frontend, connection included: an unreachable
+# or stalled frontend doesn't hold the copies to the others
+FRONTEND_COPY_TIMEOUT = 15
+
+
+async def copy_to_frontend(key: str, rc_file: str, login: str, site: str) -> None:
+    """Copy .iotlabrc to the home of the user on one frontend, best effort"""
+    proc = await asyncio.create_subprocess_exec(
+        "scp", "-q", "-i", key,
+        "-o", "BatchMode=yes",
+        "-o", "ConnectTimeout=3",
+        "-o", "ServerAliveInterval=3",
+        "-o", "ServerAliveCountMax=2",
+        "-o", "StrictHostKeyChecking=no",
+        "-o", "UserKnownHostsFile=/dev/null",
+        rc_file, f"{login}@{site}.iot-lab.info:.iotlabrc",
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        _, err = await asyncio.wait_for(proc.communicate(), FRONTEND_COPY_TIMEOUT)
+    except TimeoutError:
+        proc.kill()
+        await proc.wait()
+        LOGGER.warning(
+            "Cannot copy .iotlabrc of %s to %s: no answer in %d s",
+            login, site, FRONTEND_COPY_TIMEOUT,
+        )
+        return
+    if proc.returncode:
+        LOGGER.warning("Cannot copy .iotlabrc of %s to %s: %s", login, site, err.decode().strip())
+
+
 async def copy_iotlabrc_to_frontends(
     login: str, password: str, private: bytes, sites: list[str]
 ) -> None:
-    """Copy .iotlabrc to the home of the user on the frontends, best effort"""
+    """Copy .iotlabrc to the home of the user on the frontends, all at once"""
     with tempfile.TemporaryDirectory() as tmp:
         key = os.path.join(tmp, "id_rsa")
         rc_file = os.path.join(tmp, "iotlabrc")
@@ -170,22 +203,7 @@ async def copy_iotlabrc_to_frontends(
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "wb") as out:
                 out.write(content)
-        for site in sites:
-            proc = await asyncio.create_subprocess_exec(
-                "scp", "-q", "-i", key,
-                "-o", "BatchMode=yes",
-                "-o", "ConnectTimeout=3",
-                "-o", "StrictHostKeyChecking=no",
-                "-o", "UserKnownHostsFile=/dev/null",
-                rc_file, f"{login}@{site}.iot-lab.info:.iotlabrc",
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            _, err = await proc.communicate()
-            if proc.returncode:
-                LOGGER.warning(
-                    "Cannot copy .iotlabrc of %s to %s: %s", login, site, err.decode().strip()
-                )
+        await asyncio.gather(*(copy_to_frontend(key, rc_file, login, site) for site in sites))
 
 
 # Background copies to the frontends, kept referenced until they end

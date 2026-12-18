@@ -186,3 +186,32 @@ def test_setup_account_survives_api_error(
     asyncio.run(account.setup_account(
         docker_call, IMAGE, volume, WORK_DIR, "alice", "pass1", sites=[]))
     assert _in_volume(volume, f"test -f {WORK_DIR}/.iotlabrc && echo ok").strip() == "ok"
+
+
+def test_copy_iotlabrc_bounded_and_parallel(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A stalled frontend is killed at the timeout, the others are copied meanwhile"""
+    fake = tmp_path / "scp"
+    fake.write_text(
+        "#!/bin/sh\n"
+        'for a; do last="$a"; done\n'
+        'case "$last" in *@stalled.*) exec sleep 60;; esac\n'
+        f'echo "$last" >> {tmp_path}/copied\n'
+    )
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    monkeypatch.setattr(account, "FRONTEND_COPY_TIMEOUT", 1)
+
+    async def run() -> float:
+        loop = asyncio.get_running_loop()
+        start = loop.time()
+        await account.copy_iotlabrc_to_frontends(
+            "alice", "pass1", b"key", ["stalled", "grenoble", "saclay"])
+        return loop.time() - start
+
+    elapsed = asyncio.run(run())
+    assert elapsed < 5
+    assert sorted((tmp_path / "copied").read_text().split()) == [
+        "alice@grenoble.iot-lab.info:.iotlabrc", "alice@saclay.iot-lab.info:.iotlabrc"]
+    assert "Cannot copy .iotlabrc of alice to stalled: no answer in 1 s" in caplog.text
