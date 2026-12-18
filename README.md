@@ -124,3 +124,7 @@ JUPYTERLAB_ZEPHYR_IMAGE=fitiotlab/iot-lab-jupyterlab-zephyr \
 python3 tests/e2e/run.py
 ```
 
+GitHub Actions (`.github/workflows/tests.yml`) runs the unit tests on every
+push and pull request. The end to end test runs on demand (`Run workflow`,
+with the branch of iot-lab-training to mount): it builds every image, about
+12 GB.

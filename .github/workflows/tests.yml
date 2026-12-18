@@ -1,0 +1,74 @@
+name: tests
+
+on:
+  push:
+    branches: [main, release-candidate]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      e2e:
+        description: "End to end test: builds every image (about 12 GB, 40 minutes)"
+        type: boolean
+        default: true
+      training_ref:
+        description: "Branch of iot-lab-training mounted by the hub in the end to end test"
+        default: main
+
+jobs:
+  unit:
+    # Account setup and image choice: the hub image, and the minimal user
+    # image for the helper container of the account setup
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the hub and the minimal image
+        run: |
+          docker build -t local/iot-lab-jupyterhub:ci jupyterhub
+          docker build -t local/iot-lab-jupyterlab-minimal:ci jupyterlab-minimal
+      - name: Unit tests
+        run: |
+          docker run --rm -e JUPYTERLAB_IMAGE=local/iot-lab-jupyterlab-minimal:ci \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD/jupyterhub/iotlabauthenticator:/src:ro" --entrypoint sh \
+            local/iot-lab-jupyterhub:ci -c \
+            'cp -r /src /tmp/src && cd /tmp/src && pip install -q pytest . && cd tests && python3 -m pytest -q -p no:cacheprovider'
+
+  e2e:
+    # Every image, the hub, the spawn form and the checks in the user
+    # containers. On demand only: the images take most of the disk of a runner.
+    if: github.event_name == 'workflow_dispatch' && inputs.e2e
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af
+          df -h /
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: iot-lab/iot-lab-training
+          ref: ${{ inputs.training_ref }}
+          path: iot-lab-training
+          submodules: recursive
+      - name: Build the images
+        run: |
+          docker build -t local/iot-lab-jupyterlab-minimal:ci jupyterlab-minimal
+          docker build -t local/iot-lab-jupyterlab-base:ci \
+            --build-arg MINIMAL_IMAGE=local/iot-lab-jupyterlab-minimal:ci jupyterlab-base
+          docker build -t local/iot-lab-jupyterlab:ci \
+            --build-arg BASE_IMAGE=local/iot-lab-jupyterlab-base:ci jupyterlab
+          docker build -t local/iot-lab-jupyterlab-zephyr:ci \
+            --build-arg MINIMAL_IMAGE=local/iot-lab-jupyterlab-minimal:ci jupyterlab-zephyr
+          docker builder prune -af
+          df -h /
+      - name: End to end test
+        env:
+          JUPYTERHUB_TRAINING_DIR: ${{ github.workspace }}/iot-lab-training
+          JUPYTERLAB_DOCKER_IMAGE: local/iot-lab-jupyterlab:ci
+          JUPYTERLAB_MINIMAL_IMAGE: local/iot-lab-jupyterlab-minimal:ci
+          JUPYTERLAB_ZEPHYR_IMAGE: local/iot-lab-jupyterlab-zephyr:ci
+        run: |
+          sudo apt-get install -y --no-install-recommends python3-requests
+          python3 tests/e2e/run.py
