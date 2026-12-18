@@ -5,7 +5,9 @@ import sys
 from dockerspawner import DockerSpawner
 from docker.types import LogConfig
 from iotlabauthenticator import images
-from iotlabauthenticator.account import setup_account
+import time
+
+from iotlabauthenticator.account import fetch_sites, setup_account
 
 # Retrieve useful environment variables
 DOCKER_NETWORK_NAME = os.getenv("DOCKER_NETWORK_NAME", "jupyterhub")
@@ -32,7 +34,10 @@ JUPYTERHUB_CUSTOM_IMAGE_MAX_GB = float(os.getenv("JUPYTERHUB_CUSTOM_IMAGE_MAX_GB
 JUPYTERHUB_SPAWN_TIMEOUT = int(os.getenv("JUPYTERHUB_SPAWN_TIMEOUT") or 300)
 IOTLAB_USE_CUSTOM_API_URL = bool(os.getenv("IOTLAB_API_URL", 0))
 IOTLAB_API_URL = os.getenv("IOTLAB_API_URL", "https://www.iot-lab.info/api/")
-IOTLAB_SITES = os.getenv("IOTLAB_SITES", "grenoble,saclay")
+# Sites whose frontend gets .iotlabrc: empty, those of the API (GET sites)
+IOTLAB_SITES = os.getenv("IOTLAB_SITES", "")
+# Seconds the list of the sites read from the API is kept
+IOTLAB_SITES_CACHE = 3600
 
 # General configuration
 c.JupyterHub.base_url = "/"
@@ -94,6 +99,22 @@ CUSTOM_MAX_BYTES = int(JUPYTERHUB_CUSTOM_IMAGE_MAX_GB * 1e9)
 c.DockerSpawner.image = JUPYTERLAB_DOCKER_IMAGE
 # Images of the list are pulled by the deployment (docker compose pull)
 c.DockerSpawner.pull_policy = "ifnotpresent"
+
+
+_SITES_CACHE: dict[str, object] = {"sites": [], "time": 0.0}
+
+
+async def iotlab_sites(log) -> list[str]:
+    """Sites of IOTLAB_SITES, or else of the API, the last list kept when it fails"""
+    if IOTLAB_SITES:
+        return [site for site in IOTLAB_SITES.split(",") if site]
+    if time.monotonic() - _SITES_CACHE["time"] > IOTLAB_SITES_CACHE:
+        try:
+            _SITES_CACHE["sites"] = await asyncio.to_thread(fetch_sites, IOTLAB_API_URL)
+            _SITES_CACHE["time"] = time.monotonic()
+        except Exception as err:  # noqa: BLE001 the spawn goes on without the copies
+            log.warning("Cannot read the sites of %s: %s", IOTLAB_API_URL, err)
+    return list(_SITES_CACHE["sites"])
 
 
 def options_form(spawner):
@@ -220,6 +241,7 @@ async def spawner_hook(spawner):
     # SSH key and .iotlabrc in the work volume, key added to the IoT-LAB
     # account, .iotlabrc copied to the frontends: the password stays in the
     # hub. The helper container uses the minimal image, always present.
+    sites = await iotlab_sites(spawner.log)
     await setup_account(
         spawner.docker,
         JUPYTERLAB_MINIMAL_IMAGE,
@@ -227,12 +249,12 @@ async def spawner_hook(spawner):
         WORK_DIR,
         spawner.userdata["username"],
         spawner.userdata["password"],
-        [site for site in IOTLAB_SITES.split(",") if site],
+        sites,
     )
 
     spawner.environment = {
         "IOTLAB_LOGIN": spawner.userdata["username"],
-        "IOTLAB_SITES": IOTLAB_SITES,
+        "IOTLAB_SITES": ",".join(sites),
     }
     if IOTLAB_USE_CUSTOM_API_URL is True:
         spawner.environment.update({"IOTLAB_API_URL": IOTLAB_API_URL})

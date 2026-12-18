@@ -15,8 +15,10 @@ import logging
 import os
 import subprocess
 import tarfile
+import json
 import tempfile
 import time
+import urllib.request
 from base64 import b64encode
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -157,6 +159,13 @@ def register_ssh_key(api: Api, public: str) -> bool:
     keys_json["sshkeys"].append(public)
     api.set_ssh_keys(keys_json)
     return True
+
+
+def fetch_sites(api_url: str, timeout: float = 5) -> list[str]:
+    """Names of the sites of the testbed, GET <api_url>sites (no login needed)"""
+    with urllib.request.urlopen(api_url.rstrip("/") + "/sites", timeout=timeout) as resp:
+        items = json.load(resp)["items"]
+    return sorted(item["site"] for item in items)
 
 
 # Seconds for the copy to one frontend, connection included: an unreachable

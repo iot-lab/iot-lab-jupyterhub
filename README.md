@@ -38,7 +38,8 @@ list or an image reference).
 
 Before each spawn, the hub writes `.iotlabrc` and, at the first spawn, an SSH
 key in the work volume of the user, adds the key to the IoT-LAB account and
-copies `.iotlabrc` to the frontends (`IOTLAB_SITES`). The password is not
+copies `.iotlabrc` to the frontends (`IOTLAB_SITES`, or else the sites of
+the API, `GET sites`, read again every hour; 15 s at most per frontend). The password is not
 passed to the user container: the entrypoint of the images only links
 `~/.ssh`, `~/.iotlabrc` and `~/.cargo` to the volume, and copies the
 notebooks of `/opt/notebooks/<name>` (`jupyterlab-minimal/notebooks.sh`) to

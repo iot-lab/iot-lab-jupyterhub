@@ -215,3 +215,29 @@ def test_copy_iotlabrc_bounded_and_parallel(
     assert sorted((tmp_path / "copied").read_text().split()) == [
         "alice@grenoble.iot-lab.info:.iotlabrc", "alice@saclay.iot-lab.info:.iotlabrc"]
     assert "Cannot copy .iotlabrc of alice to stalled: no answer in 1 s" in caplog.text
+
+
+def test_fetch_sites() -> None:
+    """The site names of GET <api>sites, sorted, the trailing slash optional"""
+    import http.server
+    import threading
+
+    body = b'{"items":[{"site":"saclay"},{"site":"grenoble"}]}'
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200 if self.path == "/api/sites" else 404)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/api/"
+        assert account.fetch_sites(url) == ["grenoble", "saclay"]
+        assert account.fetch_sites(url.rstrip("/")) == ["grenoble", "saclay"]
+    finally:
+        server.shutdown()
