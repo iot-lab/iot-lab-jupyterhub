@@ -10,7 +10,7 @@ set -euo pipefail
 
 IMAGE=${1:-fitiotlab/iot-lab-jupyterlab-minimal}
 TMP=$(mktemp -d)
-trap 'docker run --rm -v "${TMP:?}:/t" --entrypoint sh "${IMAGE}" -c "rm -rf /t/*"; rmdir "${TMP:?}"' EXIT
+trap 'docker run --rm -u 0 -v "${TMP:?}:/t" --entrypoint sh "${IMAGE}" -c "rm -rf /t/*"; rmdir "${TMP:?}"' EXIT
 
 FAILED=0
 check() {
@@ -54,7 +54,9 @@ check "first start: zephyr copied" '[ -f "${TMP}/work/zephyr/getting-started.md"
 check "first start: no notice" '[ ! -e "${NOTICE}" ]'
 
 # A commit without tag: no notice, the version is the tag
-echo "# edited by the user" >> "${COPY}/update.md"
+# Written in the container: the copy belongs to jovyan, not to the user
+# running the test (uid 1001 on GitHub)
+run "echo '# edited by the user' >> ~/work/training/update.md"
 git_in "${TMP}/training" commit --allow-empty -m "after v1"
 run /srv/notebooks.sh
 check "new commit, no tag: no notice" '[ ! -e "${NOTICE}" ]'
