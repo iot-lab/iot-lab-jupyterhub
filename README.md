@@ -85,6 +85,7 @@ prefixes to registries and namespaces you trust.
 | `JUPYTERLAB_ZEPHYR_IMAGE` | `fitiotlab/iot-lab-jupyterlab-zephyr` | Zephyr image, empty: not in the list |
 | `JUPYTERHUB_CUSTOM_IMAGE_PREFIXES` | `docker.io/fitiotlab/,ghcr.io/iot-lab/` | allowed registries and namespaces, comma separated; empty: no user image |
 | `JUPYTERHUB_CUSTOM_IMAGE_MAX_GB` | `8` | largest user image, compressed |
+| `IOTLAB_IMAGES_TAG` | `latest` | tag of the images in `docker-compose.yml` (pull, up); set the `JUPYTERLAB_*_IMAGE` variables with the same tag |
 
 #### Build
 
@@ -93,6 +94,16 @@ The images depend on each other, build them in this order:
 docker compose build jupyterlab-minimal
 docker compose build jupyterlab-base jupyterlab-zephyr
 docker compose build jupyterlab jupyterhub-iotlab
+```
+
+The images are built with the `latest` tag, which the `FROM` of the next
+images use. To publish them under another tag (a test deployment), tag them
+after the build:
+```
+for i in jupyterhub jupyterlab-minimal jupyterlab-base jupyterlab jupyterlab-zephyr; do
+    docker tag fitiotlab/iot-lab-$i fitiotlab/iot-lab-$i:devlabs
+    docker push fitiotlab/iot-lab-$i:devlabs
+done
 ```
 
 The Zephyr image clones the

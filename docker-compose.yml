@@ -5,7 +5,7 @@ services:
       - 8000:8000
     build:
       context: jupyterhub
-    image: fitiotlab/iot-lab-jupyterhub
+    image: fitiotlab/iot-lab-jupyterhub:${IOTLAB_IMAGES_TAG:-latest}
     container_name: jupyterhub-iotlab
     environment:
       - DOCKER_NETWORK_NAME=${COMPOSE_PROJECT_NAME}_default
@@ -38,27 +38,27 @@ services:
   jupyterlab-minimal:
     build:
       context: jupyterlab-minimal
-    image: fitiotlab/iot-lab-jupyterlab-minimal
+    image: fitiotlab/iot-lab-jupyterlab-minimal:${IOTLAB_IMAGES_TAG:-latest}
     container_name: jupyterlab-minimal-none
     command: echo
 
   jupyterlab-base:
     build:
       context: jupyterlab-base
-    image: fitiotlab/iot-lab-jupyterlab-base
+    image: fitiotlab/iot-lab-jupyterlab-base:${IOTLAB_IMAGES_TAG:-latest}
     container_name: jupyterlab-base-none
     command: echo
 
   jupyterlab:
     build:
       context: jupyterlab
-    image: fitiotlab/iot-lab-jupyterlab
+    image: fitiotlab/iot-lab-jupyterlab:${IOTLAB_IMAGES_TAG:-latest}
     container_name: jupyterlab-none
     command: echo
 
   jupyterlab-zephyr:
     build:
       context: jupyterlab-zephyr
-    image: fitiotlab/iot-lab-jupyterlab-zephyr
+    image: fitiotlab/iot-lab-jupyterlab-zephyr:${IOTLAB_IMAGES_TAG:-latest}
     container_name: jupyterlab-zephyr-none
     command: echo
